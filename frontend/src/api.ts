@@ -1,0 +1,94 @@
+import type { ProtocolState, RevokeBuildResponse } from "./types";
+
+const REQUEST_TIMEOUT_MS = 30_000;
+
+async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(path, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+      signal: controller.signal,
+    });
+    const data = (await res.json()) as T & { error?: string };
+    if (!res.ok) {
+      throw new Error(data.error || `Request failed (${res.status})`);
+    }
+    return data;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error("Request timed out contacting CadenceVault Preprod API.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function fetchProtocolState(): Promise<ProtocolState> {
+  return apiRequest<ProtocolState>("/api/state");
+}
+
+export function inspectWalletPayload(body: {
+  walletAddress: string;
+  utxos: string[];
+  collateral: string[];
+}) {
+  return apiRequest<{
+    address: string;
+    pubKeyHash: string;
+    totalLovelace: string;
+    utxoCount: number;
+    collateralCount: number;
+  }>("/api/wallet/inspect", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function buildCreateStreamTx(body: {
+  walletAddress: string;
+  utxos: string[];
+  collateral: string[];
+  beneficiaryAddress: string;
+  totalLovelace: string;
+  durationMs: number;
+  revocable: boolean;
+}) {
+  return apiRequest<{
+    unsignedTx: string;
+    txHash: string;
+    summary: { streamId: string; protocolFeeLovelace: string; totalLovelace: string };
+  }>("/api/tx/create-stream", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function buildClaimTx(body: {
+  walletAddress: string;
+  utxos: string[];
+  collateral: string[];
+  streamId: string;
+}) {
+  return apiRequest<{
+    unsignedTx: string;
+    txHash: string;
+    summary: { streamId: string; isFullClaim: boolean; claimableLovelace: string };
+  }>("/api/tx/claim", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function buildRevokeTx(body: {
+  walletAddress: string;
+  utxos: string[];
+  collateral: string[];
+  streamId: string;
+  beneficiaryAddress?: string;
+}) {
+  return apiRequest<RevokeBuildResponse>("/api/tx/revoke", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function submitSignedTx(body: { unsignedTx: string; witnessSet: string }) {
+  return apiRequest<{ txHash: string; explorerUrl: string }>("/api/tx/submit", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}

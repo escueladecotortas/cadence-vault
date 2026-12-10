@@ -33,8 +33,35 @@ test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
+# --- Frontend (React + Vite) ---
+build-frontend:
+    @echo '{{BOLD + CYAN}}▶ frontend · building · Vite + React{{NORMAL}}'
+    @if [ ! -d frontend/node_modules ] || [ frontend/package.json -nt frontend/node_modules ]; then cd frontend && npm install --no-fund --no-audit --loglevel=error; fi
+    @cd frontend && npm run --silent build
+
+# Launch local Preprod API bridge (127.0.0.1:3002) + Vite frontend (localhost:5173)
+frontend:
+    @if [ ! -d off-chain/node_modules ] || [ off-chain/package.json -nt off-chain/node_modules ]; then cd off-chain && npm install --no-fund --no-audit --loglevel=error; fi
+    @if [ ! -d frontend/node_modules ] || [ frontend/package.json -nt frontend/node_modules ]; then cd frontend && npm install --no-fund --no-audit --loglevel=error; fi
+    @sh -c ' \
+      cleanup() { \
+        trap - EXIT INT TERM; \
+        [ -n "${API_PID:-}" ] && kill "$API_PID" 2>/dev/null || true; \
+        [ -n "${WEB_PID:-}" ] && kill "$WEB_PID" 2>/dev/null || true; \
+        wait 2>/dev/null || true; \
+      }; \
+      trap cleanup EXIT INT TERM; \
+      echo "▶ Starting CadenceVault API bridge on http://127.0.0.1:3002 ..."; \
+      (cd off-chain && npx tsx src/cadence/server.ts) & \
+      API_PID=$!; \
+      echo "▶ Starting CadenceVault Web UI on http://localhost:5173 ..."; \
+      (cd frontend && npm run dev) & \
+      WEB_PID=$!; \
+      wait "$API_PID" "$WEB_PID" \
+    '
+
 # --- Aggregate tasks ---
-build: build-on-chain build-off-chain
+build: build-on-chain build-off-chain build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run

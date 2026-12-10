@@ -1,11 +1,13 @@
 import {
   type BuiltTx,
+  collateral,
   deserializeAddress,
   mint,
   networkConfig,
   type NetworkInput,
   output,
   type PartEntry,
+  type Payer,
   type PlutusScript,
   referenceInput,
   resolveScriptHash,
@@ -13,7 +15,6 @@ import {
   stringToHex,
   toMeshUtxo,
   TxBuilder,
-  type TxWallet,
   type UTxO,
   validity,
 } from "@meshsdk/core";
@@ -74,7 +75,12 @@ import {
 export interface CadenceTxContext {
   provider: ChainTxProvider;
   network: NetworkInput;
-  wallet: TxWallet;
+  wallet: Payer;
+  collateralUtxos?: UTxO[];
+}
+
+function collateralParts(utxos?: UTxO[]): PartEntry[] {
+  return (utxos ?? []).map((utxo) => collateral({ utxo }));
 }
 
 function getNetworkId(network: NetworkInput): 0 | 1 {
@@ -329,6 +335,7 @@ export async function createPayrollStream(
   const needsFeeOutput = feeEntries.some((f) => f.qty > 0n);
 
   const parts: PartEntry[] = [
+    ...collateralParts(ctx.collateralUtxos),
     spend.pubKey({ utxo: seed, label: "seed" }),
     referenceInput({ utxo: settingsUtxo, label: "settings" }),
     mint.plutus({
@@ -391,6 +398,7 @@ export async function claimPayrollStream(
   const isFullClaim = remEntries.every((r) => r.qty === 0n);
 
   const parts: PartEntry[] = [
+    ...collateralParts(ctx.collateralUtxos),
     spend.plutus({
       utxo: ctx.streamUtxo,
       script: payroll.script,
@@ -489,6 +497,7 @@ export async function revokeAndSettleStream(
   }));
 
   const parts: PartEntry[] = [
+    ...collateralParts(ctx.collateralUtxos),
     spend.plutus({
       utxo: ctx.streamUtxo,
       script: payroll.script,
@@ -552,6 +561,7 @@ export async function cancelPostRecoveryStream(
   }
 
   const parts: PartEntry[] = [
+    ...collateralParts(ctx.collateralUtxos),
     spend.plutus({
       utxo: ctx.streamUtxo,
       script: payroll.script,
