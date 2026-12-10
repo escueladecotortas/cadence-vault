@@ -1,0 +1,38 @@
+{
+  "network": "preprod",
+  "deployedAt": "2026-12-10T17:50:10.232Z",
+  "commitSha": "30a700571dd2f146caa5c91db2e8befd5955a06c",
+  "settings": {
+    "policyId": "433a24dbf020f03f4f65f09050aba14c78a055a1ab95d48e6b6090f6",
+    "tokenName": "73657474696e6773",
+    "scriptAddress": "addr_test1wppn5fxm7qs0q060vhcfq59t59x83gz45x4et4ywddsfpaslhycwx",
+    "txHash": "c33265554faefe33c0a3883ab78ff2096ca1cc42b62c83fa7c7204085541379e",
+    "feeBps": 20,
+    "feeTreasury": "addr_test1qzlegk6crz7p98e9y4t844nsh8uz8zuhn2hvvgekdy30ssf787pf3j30y3quq00jd92gkjx0pmtuh93c3n80fscsqqaqckgzs6",
+    "explorerUrl": "https://preprod.cardanoscan.io/transaction/c33265554faefe33c0a3883ab78ff2096ca1cc42b62c83fa7c7204085541379e"
+  },
+  "smartWallet": {
+    "configPolicyId": "3584b2fa6f5bebdd3684d1cee316c856eec7fa04c6c9a164bb0b5c68",
+    "configTxHash": "8667c081b83acd06f5839e0dd151ec8f376779650924517026a31af42e18fcce",
+    "policyId": "17d16bc712fadfb8f1098ce20f0c8b40db8f5cfc7a1df84495be494f",
+    "scriptAddress": "addr_test1wqtaz678ztadlw83pxxwyrcv3dqdhr6ul3apm7zyjklyjncquhujy",
+    "txHash": "68f72a5d1c47c78b5568da5887b3c7375b734dbe558686f37a0fdf70ab3deb30",
+    "explorerUrl": "https://preprod.cardanoscan.io/transaction/68f72a5d1c47c78b5568da5887b3c7375b734dbe558686f37a0fdf70ab3deb30"
+  },
+  "revocablePayroll": {
+    "policyId": "059a9e1cb0dd578ca2dda46902b0cd08a644ddf7f4e72d3af8a6fd5e",
+    "scriptAddress": "addr_test1wqze48sukrw40r9zmkjxjq4se5y2v3xa7l6wwtf6lzn06hsc8e5sq"
+  },
+  "demoStream": {
+    "streamId": "59e550b2413f1fdc47837def9315b37b8f4eb5bb8d411110130065135a48d161",
+    "txHash": "75596b1f84658d5895df8cc36f7cb58d93b0ac4eff9c15911ee7bf6a248b8d62",
+    "beneficiary": "addr_test1qpgay5ga7edp80f7tna2v2l575at7qlxmutq3qpwkvr40fnce2chalg4hlw7skpmx9kpq6mxpmklksdh2lawfx52972s93w4az",
+    "locker": "addr_test1qzlegk6crz7p98e9y4t844nsh8uz8zuhn2hvvgekdy30ssf787pf3j30y3quq00jd92gkjx0pmtuh93c3n80fscsqqaqckgzs6",
+    "totalLovelace": "20000000",
+    "startTime": 1796924983000,
+    "endTime": 1799516983000,
+    "recoveryTime": 1800121783000,
+    "revocable": true,
+    "explorerUrl": "https://preprod.cardanoscan.io/transaction/75596b1f84658d5895df8cc36f7cb58d93b0ac4eff9c15911ee7bf6a248b8d62"
+  }
+}

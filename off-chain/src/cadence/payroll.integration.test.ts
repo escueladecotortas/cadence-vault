@@ -9,7 +9,7 @@ import {
 } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { hasBundledBlueprint } from "../contract.js";
+import { hasBundledBlueprint } from "../blueprint.js";
 import { waitForTx } from "../node.js";
 import { chainTime } from "../settings.js";
 import { parseStreamDatum } from "./encoders.js";

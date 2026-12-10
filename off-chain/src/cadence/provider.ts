@@ -60,10 +60,15 @@ export function buildDemeterUrl(
   apiKey: string,
   network: CadenceNetwork = "preprod",
   hostSuffix = DEFAULT_DEMETER_HOST_SUFFIX,
+  fullHost?: string,
 ): string {
   const cleanKey = apiKey.trim();
-  const cleanHost = hostSuffix.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
   if (!cleanKey) throw new Error("DEMETER_API_KEY must be non-empty");
+  if (fullHost && fullHost.trim()) {
+    const cleanFullHost = fullHost.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    return `https://${cleanKey}.${cleanFullHost}/api/v0`;
+  }
+  const cleanHost = hostSuffix.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
   return `https://${cleanKey}.cardano-${network}.${cleanHost}/api/v0`;
 }
 
@@ -108,6 +113,7 @@ export function resolveCadenceProviderConfig(
   const koiosKey = (env.KOIOS_API_KEY ?? "").trim();
   const blockfrostKey = (env.BLOCKFROST_API_KEY ?? "").trim();
   const hostSuffix = (env.DEMETER_HOST_SUFFIX ?? "").trim() || DEFAULT_DEMETER_HOST_SUFFIX;
+  const fullHost = (env.DEMETER_HOST ?? "").trim() || undefined;
 
   if (explicit === "demeter" || (!explicit && demeterKey)) {
     if (!demeterKey) {
@@ -117,8 +123,8 @@ export function resolveCadenceProviderConfig(
       kind: "demeter",
       network,
       networkId,
-      url: buildDemeterUrl(demeterKey, network, hostSuffix),
-      redactedUrl: buildDemeterUrl("***", network, hostSuffix),
+      url: buildDemeterUrl(demeterKey, network, hostSuffix, fullHost),
+      redactedUrl: buildDemeterUrl("***", network, hostSuffix, fullHost),
       timeoutMs,
     };
   }

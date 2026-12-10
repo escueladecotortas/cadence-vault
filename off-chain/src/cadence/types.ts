@@ -1,7 +1,7 @@
 import type { PlutusScript } from "@meshsdk/core";
 import type { Credential } from "@contracts-library/meshjs";
 
-import type { SettingsRef } from "../contract.js";
+import type { SettingsRef } from "../blueprint.js";
 import type { SettingsDeployment } from "../settings.js";
 
 /** Hard on-chain protocol fee ceiling (5.00% = 500 bps). */

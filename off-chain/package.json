@@ -1,7 +1,7 @@
 {
   "name": "cadence-vault-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for cadence-vault — importable as a library",
+  "description": "Off-chain CadenceVault + contracts-library MeshJS v2 bindings — importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

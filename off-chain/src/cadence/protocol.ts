@@ -38,11 +38,11 @@ import {
 import {
   type Blueprint,
   bundledBlueprint,
+  type ChainTxProvider,
   findSettingsUtxo,
-  type GiftCardProvider,
   type SeedUtxo,
   type SettingsRef,
-} from "../contract.js";
+} from "../blueprint.js";
 import { chainTime, type SettingsDeployment } from "../settings.js";
 import {
   applyPayrollParams,
@@ -72,7 +72,7 @@ import {
 } from "./types.js";
 
 export interface CadenceTxContext {
-  provider: GiftCardProvider;
+  provider: ChainTxProvider;
   network: NetworkInput;
   wallet: TxWallet;
 }

@@ -16,7 +16,7 @@ import {
   outputRefToData,
 } from "@contracts-library/meshjs";
 
-import { type Blueprint, findValidator, LANGUAGE_VERSION } from "../contract.js";
+import { type Blueprint, findValidator, LANGUAGE_VERSION } from "../blueprint.js";
 import type {
   CadenceParams,
   DeployedPayrollScript,

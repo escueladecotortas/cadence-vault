@@ -2,7 +2,7 @@ import { serializeData } from "@meshsdk/core";
 import { nftNameFromRef, SETTINGS_TOKEN_NAME } from "@contracts-library/meshjs";
 import { describe, expect, it } from "vitest";
 
-import { bundledBlueprint } from "../contract.js";
+import { bundledBlueprint } from "../blueprint.js";
 import {
   applyPayrollParams,
   cadenceSettingsWrapperToData,
@@ -94,6 +94,20 @@ describe("CadenceVault multi-provider adapter", () => {
     expect(buildDemeterUrl("dmtr_test123", "preprod")).toBe(
       "https://dmtr_test123.cardano-preprod.blockfrost-m1.dmtr.host/api/v0",
     );
+    const cfgHost = resolveCadenceProviderConfig({
+      CARDANO_NETWORK: "preprod",
+      CARDANO_PROVIDER: "demeter",
+      DEMETER_API_KEY: "dmtr_secret_key",
+      DEMETER_HOST: "cardano-preprod.blockfrost-m1.dmtr.host",
+    });
+    expect(cfgHost.kind).toBe("demeter");
+    if (cfgHost.kind === "demeter") {
+      expect(cfgHost.url).toBe(
+        "https://dmtr_secret_key.cardano-preprod.blockfrost-m1.dmtr.host/api/v0",
+      );
+      expect(cfgHost.redactedUrl).not.toContain("dmtr_secret_key");
+    }
+
     const cfg = resolveCadenceProviderConfig({
       CARDANO_NETWORK: "preprod",
       CARDANO_PROVIDER: "demeter",
