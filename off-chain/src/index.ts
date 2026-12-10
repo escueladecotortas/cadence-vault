@@ -9,3 +9,7 @@
 // bundle.
 export * from "./contract.js";
 export * from "./settings.js";
+export * from "./cadence/types.js";
+export * from "./cadence/encoders.js";
+export * from "./cadence/provider.js";
+export * from "./cadence/protocol.js";
