@@ -65,6 +65,90 @@ export interface PreprodManifest {
   };
 }
 
+function tryParseJson(text: string): unknown {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const start = trimmed.indexOf("{");
+    const end = trimmed.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(trimmed.slice(start, end + 1));
+      } catch {
+        return undefined;
+      }
+    }
+    return undefined;
+  }
+}
+
+function unwrapErrorText(input: string, depth = 0): string {
+  const trimmed = input.trim();
+  if (!trimmed || depth >= 6) return trimmed;
+
+  const parsed = tryParseJson(trimmed);
+  if (typeof parsed === "string" && parsed.trim()) {
+    return unwrapErrorText(parsed, depth + 1);
+  }
+  if (typeof parsed === "object" && parsed !== null) {
+    const obj = parsed as Record<string, unknown>;
+    const dataObj =
+      typeof obj.data === "object" && obj.data !== null
+        ? (obj.data as Record<string, unknown>)
+        : undefined;
+    const candidates: unknown[] = [
+      dataObj?.message,
+      dataObj?.error,
+      obj.data,
+      obj.info,
+      obj.message,
+      obj.error,
+    ];
+    for (const c of candidates) {
+      if (typeof c === "string" && c.trim() && c.trim() !== trimmed) {
+        return unwrapErrorText(c, depth + 1);
+      }
+      if (typeof c === "object" && c !== null) {
+        try {
+          const serialized = JSON.stringify(c);
+          if (serialized && serialized !== trimmed) {
+            return unwrapErrorText(serialized, depth + 1);
+          }
+        } catch {
+          // Ignore circular objects.
+        }
+      }
+    }
+  }
+
+  // Fallback for truncated/mixed strings: escape-aware JSON string extraction.
+  const escapedMatch =
+    /"message"\s*:\s*"((?:\\.|[^"\\])+)"/.exec(trimmed) ??
+    /"error"\s*:\s*"((?:\\.|[^"\\])+)"/.exec(trimmed);
+  if (escapedMatch?.[1]) {
+    try {
+      const unescaped = JSON.parse(`"${escapedMatch[1]}"`) as string;
+      if (unescaped.trim() && unescaped.trim() !== trimmed) {
+        return unwrapErrorText(unescaped, depth + 1);
+      }
+    } catch {
+      // Fall through to raw text.
+    }
+  }
+
+  return trimmed;
+}
+
+function redactSensitive(text: string, secrets: string[]): string {
+  let out = text;
+  for (const secret of secrets) {
+    if (secret.length >= 6) out = out.split(secret).join("***");
+  }
+  return out.replace(/https:\/\/[^.\s/]+\.cardano-/gi, "https://***.cardano-");
+}
+
 /**
  * Convert raw Cardano node / Blockfrost / CIP-30 errors into concise,
  * human-readable 1-2 line messages without leaking JSON headers or secrets.
@@ -88,27 +172,35 @@ export function formatChainError(err: unknown, secrets: string[] = []): string {
     raw = String(err ?? "Unknown error");
   }
 
-  for (const secret of secrets) {
-    if (secret.length >= 6) raw = raw.split(secret).join("***");
-  }
-  raw = raw.replace(/https:\/\/[^.\s/]+\.cardano-/gi, "https://***.cardano-");
+  raw = redactSensitive(raw, secrets);
+  const unwrapped = redactSensitive(unwrapErrorText(raw), secrets);
+  const combined = `${unwrapped}\n${raw}`;
 
-  if (/BadInputsUTxO|TranslationLogicMissingInput/i.test(raw)) {
+  if (/BadInputsUTxO|TranslationLogicMissingInput|InputSetEmptyUTxO/i.test(combined)) {
     return "Your wallet UTxOs are still syncing after the previous transaction. Wait ~20–30 seconds, refresh, and try again.";
   }
-  if (/NoCollateralInputs|InsufficientCollateral/i.test(raw)) {
+  if (/NoCollateralInputs|InsufficientCollateral/i.test(combined)) {
     return "Collateral UTxO is missing or still syncing in your wallet. Enable collateral (5 tADA) in Lace Settings and wait ~20 seconds before retrying.";
   }
-  if (/OutsideValidityIntervalUTxO/i.test(raw)) {
+  if (/OutsideValidityIntervalUTxO/i.test(combined)) {
     return "Transaction validity window expired before confirmation. Please retry to build a fresh window.";
   }
-  if (/User declined|user rejected|refused to sign|cancell?ed/i.test(raw)) {
+  if (/ValueNotConservedUTxO/i.test(combined)) {
+    return "Transaction inputs and outputs do not balance (wallet UTxOs may be out of sync). Refresh and try again.";
+  }
+  if (/User declined|user rejected|refused to sign|cancell?ed/i.test(combined)) {
     return "Transaction signature was cancelled in wallet.";
   }
 
-  const embeddedMsg = /"message"\s*:\s*"([^"]+)"/.exec(raw)?.[1];
-  const cleaned = (embeddedMsg ?? raw).replace(/\s+/g, " ").trim();
-  if (cleaned.length <= 240) return cleaned || "Unexpected transaction error.";
+  let cleaned = unwrapped.replace(/\s+/g, " ").trim();
+  if (!cleaned || cleaned.length < 4 || /^[\s{}[\]\\"'`:,]+$/.test(cleaned)) {
+    const fallback = raw.replace(/\s+/g, " ").trim();
+    cleaned =
+      fallback.length >= 4 && !/^[\s{}[\]\\"'`:,]+$/.test(fallback)
+        ? fallback
+        : "Unexpected transaction error. Please refresh and try again.";
+  }
+  if (cleaned.length <= 240) return cleaned;
   return `${cleaned.slice(0, 237)}...`;
 }
 

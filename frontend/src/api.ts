@@ -11,9 +11,20 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
       headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
       signal: controller.signal,
     });
-    const data = (await res.json()) as T & { error?: string };
+    const rawText = await res.text();
+    let data: (T & { error?: string }) | undefined;
+    try {
+      data = rawText ? (JSON.parse(rawText) as T & { error?: string }) : undefined;
+    } catch {
+      throw new Error(
+        `CadenceVault Preprod API is waking up or temporarily unavailable (HTTP ${res.status}). Please retry in a few seconds.`,
+      );
+    }
     if (!res.ok) {
-      throw new Error(data.error || `Request failed (${res.status})`);
+      throw new Error(data?.error || `Request failed (HTTP ${res.status}).`);
+    }
+    if (!data) {
+      throw new Error("Empty response from CadenceVault Preprod API.");
     }
     return data;
   } catch (err) {

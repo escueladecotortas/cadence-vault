@@ -4,6 +4,8 @@
 
 Built with **Aiken (Plutus V3)**, **MeshJS v2**, **`input-output-hk/contracts-library`**, **Yaci DevKit**, and **React + Vite (CIP-30 Lace)**.
 
+- **Live Hosted Preprod App:** [https://cadence-vault.onrender.com/](https://cadence-vault.onrender.com/) *(hosted on Render Free tier — first load after inactivity may take ~50s to wake up; `just frontend` is also available for instant local execution with Blockfrost, Koios, or Demeter).*
+
 ---
 
 ## 1. Three Core Technical Differentiators
@@ -15,6 +17,8 @@ Built with **Aiken (Plutus V3)**, **MeshJS v2**, **`input-output-hk/contracts-li
 ---
 
 ## 2. Verified Live Cardano Preprod Evidence (3/3 CIP-30 Flows on Cardanoscan)
+
+- **Live Hosted Preprod App:** [https://cadence-vault.onrender.com/](https://cadence-vault.onrender.com/) (Render Free tier; ~50s cold-start after inactivity — or run locally in 3 steps with `just frontend` using Blockfrost, Koios, or Demeter).
 
 All contracts and all three end-to-end browser-signed Lace CIP-30 transactions are live and verified on **Cardano Preprod** (recorded in [`deployments/preprod.json`](deployments/preprod.json)):
 
@@ -73,8 +77,8 @@ just frontend
 
 ```bash
 just build       # Compiles Aiken (blueprint/plutus.json), off-chain MeshJS SDK, and Vite frontend
-just test-fast   # Runs 18 Aiken checks + 26 Vitest unit tests (~15s, no Docker needed)
-just test        # Full verification: 18 Aiken + 26 Vitest unit + live Yaci DevKit E2E w/ 4 adversarial attacks
+just test-fast   # Runs 18 Aiken checks + 28 Vitest unit tests (~15s, no Docker needed)
+just test        # Full verification: 18 Aiken + 28 Vitest unit + live Yaci DevKit E2E w/ 4 adversarial attacks
 just preprod-check                # Verify Preprod connectivity & deployer tADA balance
 just preprod-check --init-wallet  # Generate a disposable testnet wallet in gitignored off-chain/.env
 just deploy-preprod               # Deploy Settings, SmartWallet & demo stream -> deployments/preprod.json

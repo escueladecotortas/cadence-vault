@@ -20,6 +20,7 @@ export function App() {
   const [wallets, setWallets] = useState<DetectedWallet[]>([]);
   const [session, setSession] = useState<WalletSession | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [receipt, setReceipt] = useState<TxReceipt | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -54,6 +55,15 @@ export function App() {
       // Wallet may be locked or still syncing; keep last known session.
     }
   }, []);
+
+  const handleManualRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([refreshState(), refreshConnectedWallet(session)]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshState, refreshConnectedWallet, session]);
 
   async function handleConnect(walletId: string) {
     setConnecting(true);
@@ -145,9 +155,10 @@ export function App() {
                   smartWalletExplorerUrl: state.smartWallet.addressExplorerUrl,
                 }}
                 session={session}
+                refreshing={refreshing}
                 onSuccess={handleTxSuccess}
                 onError={setActionError}
-                onRefresh={() => void refreshState()}
+                onRefresh={handleManualRefresh}
               />
               <CreateStreamForm
                 feeBps={state.settings.protocolFeeBps}

@@ -126,6 +126,33 @@ describe("formatChainError human-readable error parser", () => {
     expect(sanitized).toContain("https://***.cardano-preprod");
   });
 
+  it("unwraps double-escaped Blockfrost/Demeter JSON errors instead of truncating to '{\\\\'", () => {
+    const doubleEscaped = new Error(
+      '{"status":400,"data":{"message":"{\\"status_code\\":400,\\"error\\":\\"Bad Request\\",\\"message\\":\\"Insufficient ADA for min-UTxO output at script address\\"}"}}',
+    );
+    const out = formatChainError(doubleEscaped);
+    expect(out).toBe("Insufficient ADA for min-UTxO output at script address");
+    expect(out).not.toBe("{\\");
+    expect(out.length).toBeGreaterThan(10);
+
+    const balanceErr = new Error(
+      '{"status":400,"data":{"message":"{\\"status_code\\":400,\\"error\\":\\"Bad Request\\",\\"message\\":\\"transaction submit error ShelleyTxValidationError: ValueNotConservedUTxO\\"}"}}',
+    );
+    expect(formatChainError(balanceErr)).toContain("inputs and outputs do not balance");
+  });
+
+  it("unwraps double-escaped stale UTxO (BadInputsUTxO) errors without leaking keys", () => {
+    const staleUtxo = new Error(
+      '{"status":400,"data":{"message":"{\\"status_code\\":400,\\"error\\":\\"Bad Request\\",\\"message\\":\\"ApplyTxError [UtxowFailure (UtxoFailure (BadInputsUTxO))] via https://dmtr_secret_777.cardano-preprod.blockfrost-m1.dmtr.host/api/v0\\"}"}}',
+    );
+    const out = formatChainError(staleUtxo, ["dmtr_secret_777"]);
+    expect(out).toBe(
+      "Your wallet UTxOs are still syncing after the previous transaction. Wait ~20–30 seconds, refresh, and try again.",
+    );
+    expect(out).not.toContain("dmtr_secret_777");
+    expect(out).not.toBe("{\\");
+  });
+
   it("computes stream progress percentage without 2-decimal BigInt truncation", () => {
     const pct = calcProgressPct(29_120n, 20_000_000n);
     expect(pct).toBeCloseTo(0.1456, 4);

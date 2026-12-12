@@ -47,23 +47,35 @@ export function detectCip30Wallets(): DetectedWallet[] {
   );
 }
 
-export function formatClientError(err: unknown): string {
-  let msg = "";
-  if (err instanceof Error) {
-    msg = err.message;
-  } else if (typeof err === "object" && err !== null) {
+function extractRawError(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "object" && err !== null) {
     const obj = err as { info?: unknown; message?: unknown };
-    msg =
-      typeof obj.info === "string"
-        ? obj.info
-        : typeof obj.message === "string"
-          ? obj.message
-          : String(err);
-  } else {
-    msg = String(err ?? "Unexpected error");
+    if (typeof obj.info === "string" && obj.info.trim()) return obj.info;
+    if (typeof obj.message === "string" && obj.message.trim()) return obj.message;
+    try {
+      return JSON.stringify(err);
+    } catch {
+      return String(err);
+    }
   }
+  return String(err ?? "Unexpected error");
+}
+
+function isChannelShutdownError(err: unknown): boolean {
+  const msg = extractRawError(err);
+  return /was shutdown|no longer be used|cardano-wallet-api|channel.*closed|extension context invalidated/i.test(
+    msg,
+  );
+}
+
+export function formatClientError(err: unknown): string {
+  const msg = extractRawError(err);
   if (/User declined|user rejected|refused to sign|cancell?ed/i.test(msg)) {
     return "Transaction signature was cancelled in wallet.";
+  }
+  if (isChannelShutdownError(err)) {
+    return "Lace wallet connection timed out after inactivity. Please disconnect and reconnect Lace, then try again.";
   }
   return msg.length > 240 ? `${msg.slice(0, 237)}...` : msg;
 }
@@ -73,21 +85,49 @@ export async function connectCip30Wallet(walletId: string): Promise<WalletSessio
   if (!provider) {
     throw new Error(`CIP-30 wallet "${walletId}" is not installed in this browser.`);
   }
-  const api = await provider.enable();
-  const networkId = await api.getNetworkId();
+  const walletProvider = provider;
+  const walletLabel = capitalizeWalletName(walletProvider.name || walletId);
+  let activeApi = await walletProvider.enable();
 
-  const readRaw = async () => {
-    const [walletAddress, utxos, collateral] = await Promise.all([
-      api.getChangeAddress(),
-      api.getUtxos(),
-      api.getCollateral ? api.getCollateral().catch(() => []) : Promise.resolve([]),
-    ]);
-    return {
-      walletAddress,
-      utxos: utxos ?? [],
-      collateral: collateral ?? [],
-    };
-  };
+  async function withFreshWalletApi<T>(op: (api: Cip30Api) => Promise<T>): Promise<T> {
+    try {
+      return await op(activeApi);
+    } catch (err) {
+      if (!isChannelShutdownError(err)) throw err;
+      try {
+        activeApi = await walletProvider.enable();
+        return await op(activeApi);
+      } catch (retryErr) {
+        if (isChannelShutdownError(retryErr)) {
+          throw new Error(
+            `${walletLabel} wallet channel timed out after inactivity. Please disconnect and reconnect ${walletLabel}, then try again.`,
+          );
+        }
+        throw retryErr;
+      }
+    }
+  }
+
+  const networkId = await withFreshWalletApi((api) => api.getNetworkId());
+
+  const readRaw = () =>
+    withFreshWalletApi(async (api) => {
+      const [walletAddress, utxos, collateral] = await Promise.all([
+        api.getChangeAddress(),
+        api.getUtxos(),
+        api.getCollateral
+          ? api.getCollateral().catch((colErr) => {
+              if (isChannelShutdownError(colErr)) throw colErr;
+              return [];
+            })
+          : Promise.resolve([]),
+      ]);
+      return {
+        walletAddress,
+        utxos: utxos ?? [],
+        collateral: collateral ?? [],
+      };
+    });
 
   const initial = await readRaw();
   const info = await inspectWalletPayload(initial);
@@ -104,7 +144,7 @@ export async function connectCip30Wallet(walletId: string): Promise<WalletSessio
 
   return {
     id: walletId,
-    name: capitalizeWalletName(provider.name || walletId),
+    name: walletLabel,
     networkId,
     address: info.address,
     pubKeyHash: info.pubKeyHash,
@@ -113,7 +153,8 @@ export async function connectCip30Wallet(walletId: string): Promise<WalletSessio
     collateralCount: info.collateralCount,
     getTxPayload: readRaw,
     refreshWallet,
-    signTx: (unsignedTx: string) => api.signTx(unsignedTx, true),
+    signTx: (unsignedTx: string) =>
+      withFreshWalletApi((api) => api.signTx(unsignedTx, true)),
   };
 }
 

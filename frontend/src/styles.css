@@ -58,6 +58,19 @@ body {
   color: var(--amber);
 }
 
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 a {
   color: #38bdf8;
   text-decoration: none;

@@ -36,9 +36,10 @@ interface StreamListProps {
   streams: StreamItem[];
   protocol: StreamProtocolMeta;
   session: WalletSession | null;
+  refreshing: boolean;
   onSuccess: (receipt: TxReceipt) => void;
   onError: (msg: string) => void;
-  onRefresh: () => void;
+  onRefresh: () => void | Promise<void>;
 }
 
 function interpolateStream(stream: StreamItem, nowMs: number) {
@@ -73,12 +74,14 @@ export function StreamList({
   streams,
   protocol,
   session,
+  refreshing,
   onSuccess,
   onError,
   onRefresh,
 }: StreamListProps) {
   const [tickMs, setTickMs] = useState(() => Date.now());
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState(false);
   const [pendingRevoke, setPendingRevoke] = useState<{
     stream: StreamItem;
     built: RevokeBuildResponse;
@@ -119,10 +122,16 @@ export function StreamList({
     setBusyId(stream.streamId);
     try {
       const payload = await session.getTxPayload();
+      const isSelfBeneficiary =
+        Boolean(walletPkh) &&
+        stream.beneficiary.kind === "key" &&
+        walletPkh === stream.beneficiary.hash;
       const built = await buildRevokeTx({
         ...payload,
         streamId: stream.streamId,
-        beneficiaryAddress: stream.knownBeneficiaryAddress,
+        beneficiaryAddress:
+          stream.knownBeneficiaryAddress ??
+          (isSelfBeneficiary ? session.address : undefined),
       });
       setPendingRevoke({ stream, built });
     } catch (err) {
@@ -133,7 +142,8 @@ export function StreamList({
   }
 
   async function handleConfirmRevoke() {
-    if (!session || !pendingRevoke) return;
+    if (!session || !pendingRevoke || revoking) return;
+    setRevoking(true);
     setBusyId(pendingRevoke.stream.streamId);
     try {
       const witnessSet = await session.signTx(pendingRevoke.built.unsignedTx);
@@ -141,7 +151,6 @@ export function StreamList({
         unsignedTx: pendingRevoke.built.unsignedTx,
         witnessSet,
       });
-      setPendingRevoke(null);
       onSuccess({
         action: "Atomic Revoke & Settle",
         txHash: submitted.txHash,
@@ -150,7 +159,9 @@ export function StreamList({
     } catch (err) {
       onError(formatClientError(err));
     } finally {
+      setRevoking(false);
       setBusyId(null);
+      setPendingRevoke(null);
     }
   }
 
@@ -211,8 +222,14 @@ export function StreamList({
             Live UTxOs authenticated by one-shot Beacon NFTs on Cardano Preprod.
           </p>
         </div>
-        <button type="button" className="btn-ghost" onClick={onRefresh}>
-          <RefreshCw size={14} /> Refresh
+        <button
+          type="button"
+          className="btn-ghost"
+          disabled={refreshing}
+          onClick={() => void onRefresh()}
+        >
+          <RefreshCw size={14} className={refreshing ? "spin" : undefined} />
+          {refreshing ? "Refreshing..." : "Refresh"}
         </button>
       </div>
 
@@ -391,7 +408,7 @@ export function StreamList({
               <button
                 type="button"
                 className="btn-ghost"
-                disabled={busyId !== null}
+                disabled={revoking || busyId !== null}
                 onClick={() => setPendingRevoke(null)}
               >
                 Cancel
@@ -399,10 +416,10 @@ export function StreamList({
               <button
                 type="button"
                 className="btn-amber"
-                disabled={busyId !== null}
+                disabled={revoking || busyId !== null}
                 onClick={handleConfirmRevoke}
               >
-                {busyId !== null ? "Awaiting Lace Signature…" : "Sign & Submit Revocation"}
+                {revoking ? "Signing & Submitting..." : "Sign & Submit Revocation"}
               </button>
             </div>
           </div>
