@@ -33,14 +33,12 @@ import { findSettingsUtxo, type ChainTxProvider, type SettingsRef } from "./blue
 // (../on-chain/aiken.toml). Bump the two together.
 //
 // The protocol's Settings instance, driven through @contracts-library/meshjs
-// (beta). It holds one value, `{ pause_protocol: Bool }`, that the gift card's
-// `redeem` validator reads. Changing it takes two transactions: `propose` writes
-// the new value as pending, and `apply` makes it current once `applyDelay` ms
-// have passed since the proposal's validity window closed. The library gives
-// each transaction as Mesh `TxBuilder` parts; this module builds them, the same
-// way ./contract.ts builds the gift-card transactions.
+// (beta). Changing it takes two transactions: `propose` writes the new value as
+// pending, and `apply` makes it current once `applyDelay` ms have passed since
+// the proposal's validity window closed. The library gives each transaction as
+// Mesh `TxBuilder` parts; this module builds them for CadenceVault Settings.
 //
-// Like ./contract.ts, this module has no Node-only dependencies.
+// This module has no Node-only dependencies.
 
 /**
  * How long a propose transaction stays valid. It must outlast block production
@@ -52,8 +50,23 @@ export const PROPOSE_TTL_MS = 180_000;
  * The chain's "now": the latest block's time (POSIX ms). Validity ranges built
  * from it never start ahead of the slot the node checks them against, as the
  * local clock can while the next block is pending.
+ *
+ * Uses `fetchLatestBlock()` when available (Blockfrost, Demeter, Koios) and
+ * falls back to `get("blocks/latest")` for local Yaci DevKit.
  */
 export async function chainTime(fetcher: IFetcher): Promise<number> {
+  const maybeLatest = fetcher as IFetcher & {
+    fetchLatestBlock?: () => Promise<{ time?: number | string }>;
+  };
+  if (typeof maybeLatest.fetchLatestBlock === "function") {
+    try {
+      const latest = await maybeLatest.fetchLatestBlock();
+      const t = Number(latest?.time);
+      if (Number.isFinite(t) && t > 0) return t * 1000;
+    } catch {
+      // Fall back to Blockfrost-compatible blocks/latest (e.g. local Yaci DevKit).
+    }
+  }
   const block = await fetcher.get("blocks/latest");
   return Number(block.time) * 1000;
 }
@@ -61,7 +74,7 @@ export async function chainTime(fetcher: IFetcher): Promise<number> {
 /**
  * Everything needed to re-derive a Settings instance: its one-shot seed UTxO,
  * the key that may propose and apply changes, and the apply delay. Persist it
- * (see `saveDeployment` in ./node.ts); gift cards are bound to it.
+ * (see `saveDeployment` in ./node.ts); `revocable_payroll` is bound to it.
  */
 export type SettingsDeployment = {
   seedUtxo: { txHash: string; outputIndex: number };
@@ -97,7 +110,7 @@ export function settingsScriptFor(deployment: SettingsDeployment) {
   return settingsTypedScript(settingsParams(deployment));
 }
 
-/** The settings NFT and address the gift card's `redeem` validator reads. */
+/** The settings NFT and address that `revocable_payroll` reads at `MintStream`. */
 export function settingsRefFor(
   deployment: SettingsDeployment,
   networkId: number,

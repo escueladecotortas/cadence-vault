@@ -43,6 +43,7 @@ build-frontend:
 frontend:
     @if [ ! -d off-chain/node_modules ] || [ off-chain/package.json -nt off-chain/node_modules ]; then cd off-chain && npm install --no-fund --no-audit --loglevel=error; fi
     @if [ ! -d frontend/node_modules ] || [ frontend/package.json -nt frontend/node_modules ]; then cd frontend && npm install --no-fund --no-audit --loglevel=error; fi
+    @cd off-chain && npm run --silent bundle-blueprint
     @sh -c ' \
       cleanup() { \
         trap - EXIT INT TERM; \

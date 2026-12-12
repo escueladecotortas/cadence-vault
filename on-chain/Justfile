@@ -1,9 +1,9 @@
 # On-chain component (Aiken + contracts-library, beta)
 # Part of cadence-vault
 #
-# The Settings validator the gift card reads is not built here: it ships
-# precompiled in @contracts-library/meshjs. Deploy and update it from the
-# off-chain component (from the project root):
+# The Settings validator that `revocable_payroll` reads at `MintStream` is not
+# built here: it ships precompiled in @contracts-library/meshjs. Deploy and
+# update it from the off-chain component (from the project root):
 #   just -f off-chain/Justfile settings-init
 #   just -f off-chain/Justfile pause
 #   just -f off-chain/Justfile unpause

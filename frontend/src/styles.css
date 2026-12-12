@@ -420,8 +420,29 @@ a:hover {
 
 .stream-actions {
   display: flex;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.action-readonly-pill {
+  font-size: 0.78rem;
+  color: var(--muted);
+  background: #0b1222;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 11px;
+}
+
+.role-note {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.btn-compact {
+  margin-left: auto;
+  padding: 7px 11px;
+  font-size: 0.78rem;
 }
 
 button {
@@ -568,10 +589,45 @@ button:disabled {
   gap: 14px;
 }
 
+.modal-card-wide {
+  max-width: 580px;
+}
+
 .modal-head {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.modal-head-between {
+  justify-content: space-between;
+}
+
+.receipt-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.receipt-row {
+  background: #0b1222;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.76rem;
+}
+
+.receipt-row .label {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.receipt-val {
+  word-break: break-all;
+  color: var(--text);
 }
 
 .modal-head h3 {

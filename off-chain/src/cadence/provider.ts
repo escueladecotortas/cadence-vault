@@ -41,7 +41,7 @@ export type CadenceProviderConfig =
       network: CadenceNetwork;
       networkId: 0 | 1;
       koiosNetwork: "api" | "preview" | "preprod";
-      apiKey: string;
+      apiKey?: string;
       timeoutMs: number;
     }
   | {
@@ -92,8 +92,8 @@ function parseNetwork(raw: string | undefined): CadenceNetwork {
  * Priority:
  *   1. `INDEXER_URL` (local Yaci DevKit seam)
  *   2. `CARDANO_PROVIDER=demeter` or `DEMETER_API_KEY`
- *   3. `CARDANO_PROVIDER=koios` or `KOIOS_API_KEY`
- *   4. `CARDANO_PROVIDER=blockfrost` or `BLOCKFROST_API_KEY`
+ *   3. `CARDANO_PROVIDER=blockfrost` or `BLOCKFROST_API_KEY`
+ *   4. `CARDANO_PROVIDER=koios` (with optional `KOIOS_API_KEY`; empty uses public tier) or `KOIOS_API_KEY`
  */
 export function resolveCadenceProviderConfig(
   env: Record<string, string | undefined> = process.env,
@@ -129,24 +129,33 @@ export function resolveCadenceProviderConfig(
     };
   }
 
-  if (explicit === "koios" || (!explicit && koiosKey)) {
-    if (!koiosKey) {
-      throw new Error("CARDANO_PROVIDER=koios requires KOIOS_API_KEY to be set.");
-    }
-    const koiosNetwork = network === "mainnet" ? "api" : network;
-    return { kind: "koios", network, networkId, koiosNetwork, apiKey: koiosKey, timeoutMs };
-  }
-
   if (explicit === "blockfrost" || (!explicit && blockfrostKey)) {
     if (!blockfrostKey) {
       throw new Error("CARDANO_PROVIDER=blockfrost requires BLOCKFROST_API_KEY to be set.");
     }
+    if (!blockfrostKey.toLowerCase().startsWith(network)) {
+      throw new Error(
+        `BLOCKFROST_API_KEY prefix does not match CARDANO_NETWORK="${network}". Use a "${network}..." Blockfrost project ID.`,
+      );
+    }
     return { kind: "blockfrost", network, networkId, apiKey: blockfrostKey, timeoutMs };
   }
 
+  if (explicit === "koios" || (!explicit && koiosKey)) {
+    const koiosNetwork = network === "mainnet" ? "api" : network;
+    return {
+      kind: "koios",
+      network,
+      networkId,
+      koiosNetwork,
+      apiKey: koiosKey || undefined,
+      timeoutMs,
+    };
+  }
+
   throw new Error(
-    "No Cardano provider configured. Set INDEXER_URL (local Yaci DevKit) or one of " +
-      "DEMETER_API_KEY, KOIOS_API_KEY, BLOCKFROST_API_KEY.",
+    "No Cardano provider configured. Set INDEXER_URL (local Yaci DevKit), one of " +
+      "BLOCKFROST_API_KEY, KOIOS_API_KEY, DEMETER_API_KEY, or CARDANO_PROVIDER=koios (public tier, no API key required).",
   );
 }
 
@@ -160,7 +169,9 @@ export function createCadenceProvider(config: CadenceProviderConfig): CadencePro
     case "demeter":
       return new BlockfrostProvider(config.url);
     case "koios":
-      return new KoiosProvider(config.koiosNetwork, config.apiKey);
+      return config.apiKey
+        ? new KoiosProvider(config.koiosNetwork, config.apiKey)
+        : new KoiosProvider(config.koiosNetwork);
     case "blockfrost":
       return new BlockfrostProvider(config.apiKey);
   }

@@ -134,6 +134,16 @@ export function App() {
             <div className="workspace-grid">
               <StreamList
                 streams={state.streams}
+                protocol={{
+                  network: state.network,
+                  payrollPolicyId: state.revocablePayroll.policyId,
+                  payrollScriptAddress: state.revocablePayroll.scriptAddress,
+                  settingsPolicyId: state.settings.policyId,
+                  settingsExplorerUrl: state.settings.explorerUrl,
+                  protocolFeeBps: state.settings.protocolFeeBps,
+                  smartWalletAddress: state.smartWallet.scriptAddress,
+                  smartWalletExplorerUrl: state.smartWallet.addressExplorerUrl,
+                }}
                 session={session}
                 onSuccess={handleTxSuccess}
                 onError={setActionError}

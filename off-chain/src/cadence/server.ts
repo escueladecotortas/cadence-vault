@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { dirname, resolve } from "node:path";
+import { dirname, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { config as loadDotenv } from "dotenv";
@@ -20,8 +20,80 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OFF_CHAIN_DIR = resolve(HERE, "..", "..");
 const REPO_ROOT = resolve(OFF_CHAIN_DIR, "..");
+const FRONTEND_DIST = resolve(REPO_ROOT, "frontend", "dist");
 const EXPLORER_TX = "https://preprod.cardanoscan.io/transaction/";
 const MAX_BODY_BYTES = 1_048_576;
+
+const MIME_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".ico": "image/x-icon",
+  ".json": "application/json; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".txt": "text/plain; charset=utf-8",
+};
+
+function tryServeStatic(
+  method: string,
+  reqPath: string,
+  res: ServerResponse,
+): boolean {
+  if ((method !== "GET" && method !== "HEAD") || reqPath.startsWith("/api/")) {
+    return false;
+  }
+  if (!existsSync(FRONTEND_DIST)) return false;
+
+  let decodedPath = "/";
+  try {
+    decodedPath = decodeURIComponent(reqPath);
+  } catch {
+    return false;
+  }
+
+  const normalized = decodedPath.replace(/^\/+/, "");
+  const candidate = resolve(FRONTEND_DIST, normalized || "index.html");
+  const isInsideDist =
+    candidate === FRONTEND_DIST || candidate.startsWith(`${FRONTEND_DIST}/`);
+  if (!isInsideDist) {
+    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Forbidden");
+    return true;
+  }
+
+  let filePath = candidate;
+  let isFile = false;
+  try {
+    isFile = statSync(filePath).isFile();
+  } catch {
+    isFile = false;
+  }
+
+  if (!isFile) {
+    filePath = resolve(FRONTEND_DIST, "index.html");
+    if (!existsSync(filePath)) return false;
+  }
+
+  const ext = extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] ?? "application/octet-stream";
+  const cacheControl = filePath.includes("/assets/")
+    ? "public, max-age=31536000, immutable"
+    : "no-cache";
+  const body = readFileSync(filePath);
+  res.writeHead(200, {
+    "Content-Type": contentType,
+    "Content-Length": body.length,
+    "Cache-Control": cacheControl,
+  });
+  if (method === "HEAD") res.end();
+  else res.end(body);
+  return true;
+}
 
 for (const p of [
   resolve(OFF_CHAIN_DIR, ".env.local"),
@@ -181,6 +253,10 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (tryServeStatic(method, path, res)) {
+      return;
+    }
+
     sendJson(res, 404, { error: `Route not found: ${method} ${path}` });
   } catch (err) {
     const message = sanitizeMessage(err);
@@ -189,7 +265,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
-const host = process.env.HOST ?? "127.0.0.1";
+const host = process.env.HOST ?? (process.env.RENDER ? "0.0.0.0" : "127.0.0.1");
 const port = Number(process.env.PORT ?? 3002);
 
 server.listen(port, host, () => {

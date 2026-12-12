@@ -203,6 +203,12 @@ async function fetchLiveSettingsParams(
   return parseCadenceSettingsWrapper(currentCbor, 0);
 }
 
+/** Compute vesting progress percentage with 4-decimal precision (0.0001% steps). */
+export function calcProgressPct(vested: bigint, total: bigint): number {
+  if (total <= 0n) return 100;
+  return Math.min(100, Number((vested * 1_000_000n) / total) / 10_000);
+}
+
 /** Query live Cardano Preprod state for Settings, SmartWallet, and active streams. */
 export async function getLiveProtocolState(
   provider: ChainTxProvider,
@@ -236,8 +242,7 @@ export async function getLiveProtocolState(
       const paidSoFar = total > locked ? total - locked : 0n;
       const rawClaimable = vested > paidSoFar ? vested - paidSoFar : 0n;
       const claimable = rawClaimable > locked ? locked : rawClaimable;
-      const progressPct =
-        total > 0n ? Math.min(100, Number((vested * 10_000n) / total) / 100) : 100;
+      const progressPct = calcProgressPct(vested, total);
 
       const status =
         nowBig < datum.startTime

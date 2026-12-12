@@ -34,5 +34,25 @@
     "recoveryTime": 1800121783000,
     "revocable": true,
     "explorerUrl": "https://preprod.cardanoscan.io/transaction/75596b1f84658d5895df8cc36f7cb58d93b0ac4eff9c15911ee7bf6a248b8d62"
+  },
+  "verifiedCip30Transactions": {
+    "createStream": {
+      "txHash": "7f5c07e242a2cf6350bcf4b901a88292a340d9a22f56dfd969766558f1af4dd9",
+      "blockHeight": 5513593,
+      "blockTime": "2026-12-10T18:30:21.000Z",
+      "explorerUrl": "https://preprod.cardanoscan.io/transaction/7f5c07e242a2cf6350bcf4b901a88292a340d9a22f56dfd969766558f1af4dd9"
+    },
+    "atomicRevokeAndSettle": {
+      "txHash": "02e989d156c872d3f15f698946b66bd0c1c47274e9c422e5a00bb9d8e43ef342",
+      "blockHeight": 5513624,
+      "blockTime": "2026-12-10T18:41:19.000Z",
+      "explorerUrl": "https://preprod.cardanoscan.io/transaction/02e989d156c872d3f15f698946b66bd0c1c47274e9c422e5a00bb9d8e43ef342"
+    },
+    "partialClaim": {
+      "txHash": "f03bce4ca53efde29e3534b4e7f94620f7cb76507682a8d77e77dce5e3386620",
+      "blockHeight": 5513646,
+      "blockTime": "2026-12-10T18:50:00.000Z",
+      "explorerUrl": "https://preprod.cardanoscan.io/transaction/f03bce4ca53efde29e3534b4e7f94620f7cb76507682a8d77e77dce5e3386620"
+    }
   }
 }

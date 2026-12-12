@@ -2,7 +2,12 @@ import { cst, resolveTxHash } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
 import { bundledBlueprint, findValidator } from "../blueprint.js";
-import { assembleSignedTx, decodeCip30Address, formatChainError } from "./tx-service.js";
+import {
+  assembleSignedTx,
+  calcProgressPct,
+  decodeCip30Address,
+  formatChainError,
+} from "./tx-service.js";
 
 const TEST_ADDR = "addr_test1vqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqd9tg5t";
 const TEST_TX_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -119,5 +124,13 @@ describe("formatChainError human-readable error parser", () => {
     expect(sanitized.length).toBeLessThanOrEqual(240);
     expect(sanitized).not.toContain("dmtr_key_abc123");
     expect(sanitized).toContain("https://***.cardano-preprod");
+  });
+
+  it("computes stream progress percentage without 2-decimal BigInt truncation", () => {
+    const pct = calcProgressPct(29_120n, 20_000_000n);
+    expect(pct).toBeCloseTo(0.1456, 4);
+    expect(pct.toFixed(3)).toBe("0.146");
+    expect(calcProgressPct(0n, 20_000_000n)).toBe(0);
+    expect(calcProgressPct(20_000_000n, 20_000_000n)).toBe(100);
   });
 });

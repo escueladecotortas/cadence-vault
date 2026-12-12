@@ -1,12 +1,40 @@
 import { useEffect, useState } from "react";
-import { ArrowDownToLine, ExternalLink, RefreshCw, Scissors, ShieldAlert } from "lucide-react";
+import {
+  ArrowDownToLine,
+  Check,
+  Copy,
+  ExternalLink,
+  FileCheck2,
+  RefreshCw,
+  Scissors,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 
 import { buildClaimTx, buildRevokeTx, submitSignedTx } from "../api";
 import { formatAda, formatClientError, truncateMid } from "../cip30";
-import type { RevokeBuildResponse, StreamItem, TxReceipt, WalletSession } from "../types";
+import type {
+  RevokeBuildResponse,
+  StreamItem,
+  StreamStatus,
+  TxReceipt,
+  WalletSession,
+} from "../types";
+
+export interface StreamProtocolMeta {
+  network: "preprod";
+  payrollPolicyId: string;
+  payrollScriptAddress: string;
+  settingsPolicyId: string;
+  settingsExplorerUrl: string;
+  protocolFeeBps: number;
+  smartWalletAddress: string;
+  smartWalletExplorerUrl: string;
+}
 
 interface StreamListProps {
   streams: StreamItem[];
+  protocol: StreamProtocolMeta;
   session: WalletSession | null;
   onSuccess: (receipt: TxReceipt) => void;
   onError: (msg: string) => void;
@@ -18,6 +46,7 @@ function interpolateStream(stream: StreamItem, nowMs: number) {
   const locked = BigInt(stream.lockedLovelace);
   const start = BigInt(stream.startTime);
   const end = BigInt(stream.endTime);
+  const recovery = BigInt(stream.recoveryTime);
   const now = BigInt(nowMs);
 
   let vested = 0n;
@@ -27,12 +56,22 @@ function interpolateStream(stream: StreamItem, nowMs: number) {
   const paidSoFar = total > locked ? total - locked : 0n;
   const rawClaimable = vested > paidSoFar ? vested - paidSoFar : 0n;
   const claimable = rawClaimable > locked ? locked : rawClaimable;
-  const pct = total > 0n ? Math.min(100, Number((vested * 10_000n) / total) / 100) : 100;
-  return { total, locked, vested, paidSoFar, claimable, pct };
+  const pct = total > 0n ? Math.min(100, Number((vested * 1_000_000n) / total) / 10_000) : 100;
+  const status: StreamStatus =
+    now < start
+      ? "pending"
+      : now >= recovery
+        ? "recoverable"
+        : now >= end
+          ? "fully_vested"
+          : "streaming";
+
+  return { total, locked, vested, paidSoFar, claimable, pct, status };
 }
 
 export function StreamList({
   streams,
+  protocol,
   session,
   onSuccess,
   onError,
@@ -44,6 +83,8 @@ export function StreamList({
     stream: StreamItem;
     built: RevokeBuildResponse;
   } | null>(null);
+  const [receiptStream, setReceiptStream] = useState<StreamItem | null>(null);
+  const [copiedReceipt, setCopiedReceipt] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => setTickMs(Date.now()), 1000);
@@ -51,6 +92,7 @@ export function StreamList({
   }, []);
 
   const canSign = session !== null && session.networkId === 0;
+  const walletPkh = session?.pubKeyHash || "";
 
   async function handleClaim(stream: StreamItem) {
     if (!session || !canSign) return;
@@ -112,6 +154,54 @@ export function StreamList({
     }
   }
 
+  async function handleCopyAuditJson(stream: StreamItem) {
+    const live = interpolateStream(stream, tickMs);
+    const payload = {
+      protocol: "CadenceVault",
+      network: protocol.network,
+      beaconAsset: `${protocol.payrollPolicyId}.${stream.streamId}`,
+      payrollScriptAddress: protocol.payrollScriptAddress,
+      utxoRef: `${stream.utxoRef.txHash}#${stream.utxoRef.outputIndex}`,
+      explorerUrl: stream.txExplorerUrl,
+      protocolFeeBps: stream.feeBps,
+      settingsPolicyId: protocol.settingsPolicyId,
+      smartWalletAddress: protocol.smartWalletAddress,
+      roles: {
+        employer: {
+          ...stream.locker,
+          knownAddress: stream.knownLockerAddress ?? null,
+        },
+        beneficiary: {
+          ...stream.beneficiary,
+          knownAddress: stream.knownBeneficiaryAddress ?? null,
+        },
+      },
+      schedule: {
+        startTimeIso: new Date(stream.startTime).toISOString(),
+        endTimeIso: new Date(stream.endTime).toISOString(),
+        recoveryTimeIso: new Date(stream.recoveryTime).toISOString(),
+        revocable: stream.revocable,
+        status: live.status,
+      },
+      balancesLovelace: {
+        total: live.total.toString(),
+        locked: live.locked.toString(),
+        vested: live.vested.toString(),
+        paidSoFar: live.paidSoFar.toString(),
+        claimableNow: live.claimable.toString(),
+        progressPct: Number(live.pct.toFixed(3)),
+      },
+      antiHoneylock: "100% Non-Custodial Liveness: Claims & Revocations never read Settings",
+    };
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
+      setCopiedReceipt(true);
+      setTimeout(() => setCopiedReceipt(false), 2000);
+    } catch {
+      onError("Clipboard write was blocked by the browser.");
+    }
+  }
+
   return (
     <section className="panel">
       <div className="panel-head">
@@ -134,24 +224,29 @@ export function StreamList({
         <div className="stream-stack">
           {streams.map((s) => {
             const live = interpolateStream(s, tickMs);
-            const isBen = session?.pubKeyHash === s.beneficiary.hash;
-            const isLocker = session?.pubKeyHash === s.locker.hash;
-            const role =
-              isBen && isLocker
-                ? "Employer & Beneficiary"
-                : isBen
-                  ? "Beneficiary"
-                  : isLocker
-                    ? "Employer"
-                    : "Observer";
+            const isBen =
+              Boolean(walletPkh) &&
+              s.beneficiary.kind === "key" &&
+              walletPkh === s.beneficiary.hash;
+            const isLocker =
+              Boolean(walletPkh) && s.locker.kind === "key" && walletPkh === s.locker.hash;
+            const isSelfStream = isBen && isLocker;
+            const role = isSelfStream
+              ? "Employer & Beneficiary"
+              : isBen
+                ? "Beneficiary"
+                : isLocker
+                  ? "Employer"
+                  : "Observer";
             const busy = busyId === s.streamId;
+            const revokeBlocked = live.status === "fully_vested" || live.status === "recoverable";
 
             return (
               <article key={s.streamId} className="stream-card">
                 <div className="stream-top">
                   <div className="stream-id-row">
-                    <span className={`status-pill status-${s.status}`}>
-                      {s.status.replace("_", " ")}
+                    <span className={`status-pill status-${live.status}`}>
+                      {live.status.replace("_", " ")}
                     </span>
                     <span className="role-pill">{role}</span>
                     {s.revocable && <span className="rev-pill">Revocable</span>}
@@ -192,42 +287,67 @@ export function StreamList({
                   </div>
                   <div>
                     <span className="label">Ends (UTC)</span>
-                    <strong>{new Date(s.endTime).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</strong>
+                    <strong>
+                      {new Date(s.endTime).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })}
+                    </strong>
                   </div>
                 </div>
 
                 <div className="stream-actions">
+                  {!session || (!isBen && !isLocker) ? (
+                    <span className="action-readonly-pill">
+                      Read-Only · Connect Employer or Beneficiary wallet
+                    </span>
+                  ) : (
+                    <>
+                      {isBen && (
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={!canSign || live.claimable <= 0n || busy}
+                          onClick={() => handleClaim(s)}
+                          title="Claim accrued vested funds"
+                        >
+                          <ArrowDownToLine size={14} />
+                          {busy ? "Processing…" : "Claim Vested"}
+                        </button>
+                      )}
+
+                      {isLocker && s.revocable && (
+                        <button
+                          type="button"
+                          className="btn-amber"
+                          disabled={!canSign || revokeBlocked || busy}
+                          onClick={() => handlePrepareRevoke(s)}
+                          title="Atomically pay accrued wages and refund unvested remainder"
+                        >
+                          <Scissors size={14} />
+                          Revoke &amp; Settle
+                        </button>
+                      )}
+
+                      {isSelfStream && (
+                        <span className="role-note">Self-stream demo (same wallet)</span>
+                      )}
+                    </>
+                  )}
+
                   <button
                     type="button"
-                    className="btn-primary"
-                    disabled={!canSign || !isBen || live.claimable <= 0n || busy}
-                    onClick={() => handleClaim(s)}
-                    title={
-                      !isBen
-                        ? "Connect the Beneficiary wallet to claim"
-                        : "Claim accrued vested funds"
-                    }
+                    className="btn-ghost btn-compact"
+                    onClick={() => {
+                      setCopiedReceipt(false);
+                      setReceiptStream(s);
+                    }}
+                    title="Inspect verifiable on-chain parameters and copy audit JSON"
                   >
-                    <ArrowDownToLine size={14} />
-                    {busy ? "Processing…" : "Claim Vested"}
+                    <FileCheck2 size={14} />
+                    Receipt
                   </button>
-
-                  {s.revocable && (
-                    <button
-                      type="button"
-                      className="btn-amber"
-                      disabled={!canSign || !isLocker || s.status === "fully_vested" || busy}
-                      onClick={() => handlePrepareRevoke(s)}
-                      title={
-                        !isLocker
-                          ? "Connect the Employer wallet to revoke"
-                          : "Atomically pay accrued wages and refund unvested remainder"
-                      }
-                    >
-                      <Scissors size={14} />
-                      Revoke &amp; Settle
-                    </button>
-                  )}
                 </div>
               </article>
             );
@@ -261,6 +381,12 @@ export function StreamList({
                 </strong>
               </div>
             </div>
+            <div className="receipt-row mono">
+              <span className="label">Beneficiary Payout Address</span>
+              <span className="receipt-val">
+                {pendingRevoke.built.summary.beneficiaryAddress}
+              </span>
+            </div>
             <div className="modal-actions">
               <button
                 type="button"
@@ -277,6 +403,100 @@ export function StreamList({
                 onClick={handleConfirmRevoke}
               >
                 {busyId !== null ? "Awaiting Lace Signature…" : "Sign & Submit Revocation"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {receiptStream && (
+        <div className="modal-backdrop">
+          <div className="modal-card modal-card-wide">
+            <div className="modal-head modal-head-between">
+              <div className="modal-head">
+                <FileCheck2 size={20} className="icon-emerald" />
+                <h3>Verifiable On-Chain Receipt</h3>
+              </div>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setReceiptStream(null)}
+                title="Close receipt"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="receipt-grid mono">
+              <div className="receipt-row">
+                <span className="label">Stream Beacon Asset (policyId.assetName)</span>
+                <span className="receipt-val">
+                  {protocol.payrollPolicyId}.{receiptStream.streamId}
+                </span>
+              </div>
+              <div className="receipt-row">
+                <span className="label">Current On-Chain UTxO</span>
+                <a
+                  href={receiptStream.txExplorerUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="receipt-val"
+                >
+                  {receiptStream.utxoRef.txHash}#{receiptStream.utxoRef.outputIndex}{" "}
+                  <ExternalLink size={12} />
+                </a>
+              </div>
+              <div className="receipt-row">
+                <span className="label">Protocol Fee Applied (Settings Snapshot)</span>
+                <span className="receipt-val">
+                  {(receiptStream.feeBps / 100).toFixed(2)}% · Settings Policy{" "}
+                  {truncateMid(protocol.settingsPolicyId, 12, 8)}
+                </span>
+              </div>
+              <div className="receipt-row">
+                <span className="label">Treasury SmartWallet Address</span>
+                <a
+                  href={protocol.smartWalletExplorerUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="receipt-val"
+                >
+                  {protocol.smartWalletAddress} <ExternalLink size={12} />
+                </a>
+              </div>
+              <div className="receipt-row">
+                <span className="label">Employer Credential ({receiptStream.locker.kind})</span>
+                <span className="receipt-val">{receiptStream.locker.hash}</span>
+              </div>
+              <div className="receipt-row">
+                <span className="label">
+                  Beneficiary Credential ({receiptStream.beneficiary.kind})
+                </span>
+                <span className="receipt-val">{receiptStream.beneficiary.hash}</span>
+              </div>
+              <div className="receipt-row">
+                <span className="label">Anti-Honeylock Liveness</span>
+                <span className="receipt-val text-emerald">
+                  100% Non-Custodial · Claims &amp; Revocations never read Settings
+                </span>
+              </div>
+            </div>
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setReceiptStream(null)}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => void handleCopyAuditJson(receiptStream)}
+              >
+                {copiedReceipt ? <Check size={14} /> : <Copy size={14} />}
+                {copiedReceipt ? "Copied!" : "Copy Audit JSON"}
               </button>
             </div>
           </div>

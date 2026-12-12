@@ -1,4 +1,4 @@
-import { serializeData } from "@meshsdk/core";
+import { KoiosProvider, serializeData } from "@meshsdk/core";
 import { nftNameFromRef, SETTINGS_TOKEN_NAME } from "@contracts-library/meshjs";
 import { describe, expect, it } from "vitest";
 
@@ -10,7 +10,11 @@ import {
   parseStreamDatum,
   streamDatumToData,
 } from "./encoders.js";
-import { buildDemeterUrl, resolveCadenceProviderConfig } from "./provider.js";
+import {
+  buildDemeterUrl,
+  createCadenceProvider,
+  resolveCadenceProviderConfig,
+} from "./provider.js";
 import {
   calcFee,
   computeRevokeSplit,
@@ -141,6 +145,48 @@ describe("CadenceVault multi-provider adapter", () => {
       expect(mainnet.koiosNetwork).toBe("api");
       expect(mainnet.networkId).toBe(1);
     }
+  });
+
+  it("auto-detects standard Blockfrost Preprod key and rejects mismatched network prefixes", () => {
+    const cfg = resolveCadenceProviderConfig({
+      CARDANO_NETWORK: "preprod",
+      BLOCKFROST_API_KEY: "preprod_test_key_12345",
+    });
+    expect(cfg.kind).toBe("blockfrost");
+    if (cfg.kind === "blockfrost") {
+      expect(cfg.network).toBe("preprod");
+      expect(cfg.networkId).toBe(0);
+    }
+
+    expect(() =>
+      resolveCadenceProviderConfig({
+        CARDANO_NETWORK: "preprod",
+        BLOCKFROST_API_KEY: "preview_wrong_secret_999",
+      }),
+    ).toThrow(/prefix does not match CARDANO_NETWORK="preprod"/);
+
+    try {
+      resolveCadenceProviderConfig({
+        CARDANO_NETWORK: "preprod",
+        BLOCKFROST_API_KEY: "mainnet_secret_should_not_leak",
+      });
+    } catch (err) {
+      expect(String(err)).not.toContain("mainnet_secret_should_not_leak");
+    }
+  });
+
+  it("allows keyless public Koios Preprod when CARDANO_PROVIDER=koios", () => {
+    const cfg = resolveCadenceProviderConfig({
+      CARDANO_NETWORK: "preprod",
+      CARDANO_PROVIDER: "koios",
+    });
+    expect(cfg.kind).toBe("koios");
+    if (cfg.kind === "koios") {
+      expect(cfg.koiosNetwork).toBe("preprod");
+      expect(cfg.apiKey).toBeUndefined();
+    }
+    const provider = createCadenceProvider(cfg);
+    expect(provider).toBeInstanceOf(KoiosProvider);
   });
 
   it("throws a clear error without secrets when no provider is configured", () => {

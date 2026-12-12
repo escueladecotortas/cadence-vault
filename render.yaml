@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: cadence-vault
+    runtime: node
+    plan: free
+    buildCommand: (cd off-chain && npm ci && npm run build) && (cd frontend && npm ci && npm run build)
+    startCommand: node off-chain/dist/cadence/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: CARDANO_NETWORK
+        value: preprod
+      - key: CARDANO_PROVIDER
+        value: demeter
+      - key: DEMETER_API_KEY
+        sync: false
