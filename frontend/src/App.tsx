@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, ExternalLink, X, XCircle } from "lucide-react";
 
 import { fetchProtocolState } from "./api";
@@ -7,6 +7,7 @@ import {
   detectCip30Wallets,
   formatClientError,
   type DetectedWallet,
+  withTimeout,
 } from "./cip30";
 import { CreateStreamForm } from "./components/CreateStreamForm";
 import { HeaderBar } from "./components/HeaderBar";
@@ -21,6 +22,7 @@ export function App() {
   const [session, setSession] = useState<WalletSession | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const refreshingRef = useRef(false);
   const [receipt, setReceipt] = useState<TxReceipt | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -49,18 +51,28 @@ export function App() {
   const refreshConnectedWallet = useCallback(async (target: WalletSession | null) => {
     if (!target) return;
     try {
-      const updated = await target.refreshWallet();
+      const updated = await withTimeout(
+        target.refreshWallet(),
+        5_000,
+        "Wallet balance refresh",
+      );
       setSession((prev) => (prev && prev.address === target.address ? { ...prev, ...updated } : prev));
     } catch {
-      // Wallet may be locked or still syncing; keep last known session.
+      // Best-effort: wallet may be locked, resyncing, or slow after a tx.
     }
   }, []);
 
   const handleManualRefresh = useCallback(async () => {
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
     setRefreshing(true);
     try {
-      await Promise.all([refreshState(), refreshConnectedWallet(session)]);
+      await Promise.allSettled([
+        withTimeout(refreshState(), 15_000, "Protocol state refresh"),
+        withTimeout(refreshConnectedWallet(session), 5_000, "Wallet refresh"),
+      ]);
     } finally {
+      refreshingRef.current = false;
       setRefreshing(false);
     }
   }, [refreshState, refreshConnectedWallet, session]);

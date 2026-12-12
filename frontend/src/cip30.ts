@@ -69,6 +69,27 @@ function isChannelShutdownError(err: unknown): boolean {
   );
 }
 
+export async function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  label = "Operation",
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`${label} timed out after ${ms}ms.`)),
+          ms,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export function formatClientError(err: unknown): string {
   const msg = extractRawError(err);
   if (/User declined|user rejected|refused to sign|cancell?ed/i.test(msg)) {
@@ -133,8 +154,12 @@ export async function connectCip30Wallet(walletId: string): Promise<WalletSessio
   const info = await inspectWalletPayload(initial);
 
   const refreshWallet = async () => {
-    const fresh = await readRaw();
-    const inspected = await inspectWalletPayload(fresh);
+    const fresh = await withTimeout(readRaw(), 5_000, `${walletLabel} wallet read`);
+    const inspected = await withTimeout(
+      inspectWalletPayload(fresh),
+      5_000,
+      `${walletLabel} wallet inspect`,
+    );
     return {
       totalLovelace: inspected.totalLovelace,
       utxoCount: inspected.utxoCount,

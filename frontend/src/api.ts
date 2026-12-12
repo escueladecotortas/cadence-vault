@@ -1,10 +1,15 @@
 import type { ProtocolState, RevokeBuildResponse } from "./types";
 
 const REQUEST_TIMEOUT_MS = 30_000;
+const STATE_TIMEOUT_MS = 15_000;
 
-async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+async function apiRequest<T>(
+  path: string,
+  init?: RequestInit,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(path, {
       ...init,
@@ -38,7 +43,7 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function fetchProtocolState(): Promise<ProtocolState> {
-  return apiRequest<ProtocolState>("/api/state");
+  return apiRequest<ProtocolState>("/api/state", undefined, STATE_TIMEOUT_MS);
 }
 
 export function inspectWalletPayload(body: {
