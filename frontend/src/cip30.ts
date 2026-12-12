@@ -101,6 +101,8 @@ export function formatClientError(err: unknown): string {
   return msg.length > 240 ? `${msg.slice(0, 237)}...` : msg;
 }
 
+const WALLET_OP_TIMEOUT_MS = 15_000;
+
 export async function connectCip30Wallet(walletId: string): Promise<WalletSession> {
   const provider = window.cardano?.[walletId];
   if (!provider) {
@@ -108,16 +110,30 @@ export async function connectCip30Wallet(walletId: string): Promise<WalletSessio
   }
   const walletProvider = provider;
   const walletLabel = capitalizeWalletName(walletProvider.name || walletId);
-  let activeApi = await walletProvider.enable();
+  let activeApi = await withTimeout(
+    walletProvider.enable(),
+    WALLET_OP_TIMEOUT_MS,
+    `${walletLabel} wallet connection`,
+  );
 
-  async function withFreshWalletApi<T>(op: (api: Cip30Api) => Promise<T>): Promise<T> {
+  async function withFreshWalletApi<T>(
+    op: (api: Cip30Api) => Promise<T>,
+    timeoutLabel?: string,
+  ): Promise<T> {
+    const runOp = (api: Cip30Api) =>
+      timeoutLabel ? withTimeout(op(api), WALLET_OP_TIMEOUT_MS, timeoutLabel) : op(api);
+
     try {
-      return await op(activeApi);
+      return await runOp(activeApi);
     } catch (err) {
       if (!isChannelShutdownError(err)) throw err;
       try {
-        activeApi = await walletProvider.enable();
-        return await op(activeApi);
+        activeApi = await withTimeout(
+          walletProvider.enable(),
+          WALLET_OP_TIMEOUT_MS,
+          `${walletLabel} wallet reconnect`,
+        );
+        return await runOp(activeApi);
       } catch (retryErr) {
         if (isChannelShutdownError(retryErr)) {
           throw new Error(
@@ -129,7 +145,10 @@ export async function connectCip30Wallet(walletId: string): Promise<WalletSessio
     }
   }
 
-  const networkId = await withFreshWalletApi((api) => api.getNetworkId());
+  const networkId = await withFreshWalletApi(
+    (api) => api.getNetworkId(),
+    `${walletLabel} network check`,
+  );
 
   const readRaw = () =>
     withFreshWalletApi(async (api) => {
@@ -148,10 +167,14 @@ export async function connectCip30Wallet(walletId: string): Promise<WalletSessio
         utxos: utxos ?? [],
         collateral: collateral ?? [],
       };
-    });
+    }, `${walletLabel} wallet read`);
 
   const initial = await readRaw();
-  const info = await inspectWalletPayload(initial);
+  const info = await withTimeout(
+    inspectWalletPayload(initial),
+    WALLET_OP_TIMEOUT_MS,
+    `${walletLabel} wallet inspect`,
+  );
 
   const refreshWallet = async () => {
     const fresh = await withTimeout(readRaw(), 5_000, `${walletLabel} wallet read`);
@@ -176,8 +199,9 @@ export async function connectCip30Wallet(walletId: string): Promise<WalletSessio
     totalLovelace: info.totalLovelace,
     utxoCount: info.utxoCount,
     collateralCount: info.collateralCount,
-    getTxPayload: readRaw,
+    getTxPayload: () => withTimeout(readRaw(), WALLET_OP_TIMEOUT_MS, `${walletLabel} wallet read`),
     refreshWallet,
+    // Intentionally no timeout on signTx: user confirmation in the wallet popup is manual.
     signTx: (unsignedTx: string) =>
       withFreshWalletApi((api) => api.signTx(unsignedTx, true)),
   };

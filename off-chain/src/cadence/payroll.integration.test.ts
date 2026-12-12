@@ -134,14 +134,64 @@ async function createFundedWallet(provider: YaciProvider, topups: string[]) {
     const employerCtx = { provider, network, wallet: employer.wallet };
     const beneficiaryCtx = { provider, network, wallet: beneficiary.wallet };
 
-    async function assertNodeRejectsForgedTx(parts: PartEntry[], payer: MeshWallet) {
+    async function assertNodeRejectsForgedTx(
+      label: string,
+      parts: PartEntry[],
+      payer: MeshWallet,
+    ) {
       // Bypass client-side OfflineEvaluatorScalus so the forged transaction reaches
       // the live Cardano node in Yaci DevKit and is rejected on-chain by Plutus V3.
       const rawBuilder = new TxBuilder({ network, provider, evaluator: null });
       const built = await rawBuilder.build(parts, { payer });
       expect(built.txHash).toMatch(/^[0-9a-f]{64}$/);
       await built.sign();
-      await expect(built.submit()).rejects.toThrow();
+
+      let rejection: unknown;
+      try {
+        await built.submit();
+      } catch (err) {
+        rejection = err;
+      }
+      expect(rejection, `${label}: expected Cardano node to reject forged tx`).toBeDefined();
+
+      // Traverse Error.cause chain to inspect the raw Cardano node ledger error.
+      const errorChain: string[] = [];
+      let cur: unknown = rejection;
+      for (let i = 0; i < 6 && cur !== undefined && cur !== null; i++) {
+        if (cur instanceof Error) {
+          const code = (cur as { code?: unknown }).code;
+          errorChain.push(code ? `[${String(code)}] ${cur.message}` : cur.message);
+          cur = (cur as { cause?: unknown }).cause;
+        } else if (typeof cur === "string") {
+          errorChain.push(cur);
+          break;
+        } else {
+          errorChain.push(JSON.stringify(cur));
+          cur = (cur as { cause?: unknown }).cause;
+        }
+      }
+      const combined = errorChain.join(" | ");
+
+      // Strictly assert an on-chain Plutus script failure (not transport, collateral, or CBOR error).
+      expect(
+        combined,
+        `${label}: expected on-chain Plutus V3 script failure, got: ${combined.slice(0, 300)}`,
+      ).toMatch(/ValidationTagMismatch.*PlutusFailure|The PlutusV3 script failed/i);
+      expect(
+        combined,
+        `${label}: rejected for non-Plutus reason: ${combined.slice(0, 300)}`,
+      ).not.toMatch(
+        /ECONNREFUSED|ETIMEDOUT|NoCollateralInputs|InsufficientCollateral|BadInputsUTxO|ValueNotConservedUTxO|FeeTooSmallUTxO|OutsideValidityIntervalUTxO/i,
+      );
+
+      const normalized = combined
+        .replace(/\\+n/g, " ")
+        .replace(/\\+"/g, '"')
+        .replace(/Base64-encoded script bytes:.*?:\|\s*\[\]/g, "<script-bytes-omitted>");
+      const conciseReason =
+        normalized.match(/ConwayUtxowFailure\s*\(.*?PlutusFailure.*?\)\)\)\)\)/)?.[0] ??
+        normalized.slice(0, 200);
+      console.log(`  ✓ [E2E Node Rejection] ${label}: ${conciseReason}`);
     }
 
     // 1. Launch CadenceVault Settings (0.20% fee, paused: false).
@@ -242,6 +292,7 @@ async function createFundedWallet(provider: YaciProvider, topups: string[]) {
         feeTreasury: cadenceParams.feeTreasury,
       };
       await assertNodeRejectsForgedTx(
+        "Attack 1 (INV-6 fee underpayment)",
         [
           spend.pubKey({ utxo: seed, label: "seed" }),
           referenceInput({ utxo: settingsUtxo!, label: "settings" }),
@@ -282,6 +333,7 @@ async function createFundedWallet(provider: YaciProvider, topups: string[]) {
       expect(requiredRem).toBeGreaterThan(3_000_000n);
 
       await assertNodeRejectsForgedTx(
+        "Attack 2 (INV-3 partial claim over-withdrawal)",
         [
           spend.plutus({
             utxo: initialStreamUtxo,
@@ -313,6 +365,7 @@ async function createFundedWallet(provider: YaciProvider, topups: string[]) {
       const requiredRem = 50_000_000n - vested;
 
       await assertNodeRejectsForgedTx(
+        "Attack 3 (INV-2 unauthorized claim)",
         [
           spend.plutus({
             utxo: initialStreamUtxo,
@@ -373,6 +426,7 @@ async function createFundedWallet(provider: YaciProvider, topups: string[]) {
       expect(dueToBeneficiary).toBeGreaterThanOrEqual(3_000_000n);
 
       await assertNodeRejectsForgedTx(
+        "Attack 4 (INV-5 underpaid atomic revocation)",
         [
           spend.plutus({
             utxo: contStreamUtxo,

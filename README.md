@@ -40,6 +40,8 @@ All contracts and all three end-to-end browser-signed Lace CIP-30 transactions a
 | **Enterprise SmartWallet** (`contracts-library`) | `17d16bc712fadfb8f1098ce20f0c8b40db8f5cfc7a1df84495be494f` | `addr_test1wqtaz678ztadlw83pxxwyrcv3dqdhr6ul3apm7zyjklyjncquhujy` | [Vault Tx](https://preprod.cardanoscan.io/transaction/68f72a5d1c47c78b5568da5887b3c7375b734dbe558686f37a0fdf70ab3deb30) |
 | **Live Demo Stream** (`20 tADA`, 30d, revocable) | `59e550b2413f1fdc47837def9315b37b8f4eb5bb8d411110130065135a48d161` | `addr_test1wqze48sukrw40r9zmkjxjq4se5y2v3xa7l6wwtf6lzn06hsc8e5sq` | [Stream Tx](https://preprod.cardanoscan.io/transaction/75596b1f84658d5895df8cc36f7cb58d93b0ac4eff9c15911ee7bf6a248b8d62) |
 
+> **Verifiable Blueprint Derivation:** Blueprint hash (unparameterized): `635d8c9ebe46bc009e4177ee61d1e81b7673479f331d26521cb3bd5b` + parameters `(Settings Policy 433a24dbf020f03f4f65f09050aba14c78a055a1ab95d48e6b6090f6, "settings")` → Preprod Policy ID `059a9e1cb0dd578ca2dda46902b0cd08a644ddf7f4e72d3af8a6fd5e`.
+
 ---
 
 ## 3. 3-Step Quickstart (`just frontend`)
@@ -77,8 +79,8 @@ just frontend
 
 ```bash
 just build       # Compiles Aiken (blueprint/plutus.json), off-chain MeshJS SDK, and Vite frontend
-just test-fast   # Runs 18 Aiken checks + 28 Vitest unit tests (~15s, no Docker needed)
-just test        # Full verification: 18 Aiken + 28 Vitest unit + live Yaci DevKit E2E w/ 4 adversarial attacks
+just test-fast   # Runs 18 Aiken checks + 29 Vitest unit tests (~15s, no Docker needed)
+just test        # Full verification: 18 Aiken + 29 Vitest unit + live Yaci DevKit E2E w/ 4 adversarial attacks
 just preprod-check                # Verify Preprod connectivity & deployer tADA balance
 just preprod-check --init-wallet  # Generate a disposable testnet wallet in gitignored off-chain/.env
 just deploy-preprod               # Deploy Settings, SmartWallet & demo stream -> deployments/preprod.json

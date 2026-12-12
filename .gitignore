@@ -27,9 +27,6 @@ node_modules/
 devnet/logs/
 devnet/yaci-cli.history
 
-# Local tooling
-.agent/
-
 # IDE
 .idea/
 .vscode/

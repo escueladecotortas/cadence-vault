@@ -189,8 +189,29 @@ describe("CadenceVault multi-provider adapter", () => {
     expect(provider).toBeInstanceOf(KoiosProvider);
   });
 
-  it("throws a clear error without secrets when no provider is configured", () => {
-    expect(() => resolveCadenceProviderConfig({})).toThrow(/INDEXER_URL/);
+  it("falls back automatically to keyless public Koios Preprod when no provider or API key is configured", () => {
+    const cfg = resolveCadenceProviderConfig({});
+    expect(cfg.kind).toBe("koios");
+    if (cfg.kind === "koios") {
+      expect(cfg.network).toBe("preprod");
+      expect(cfg.koiosNetwork).toBe("preprod");
+      expect(cfg.apiKey).toBeUndefined();
+      expect(cfg.fallback).toBe(true);
+    }
+    const provider = createCadenceProvider(cfg);
+    expect(provider).toBeInstanceOf(KoiosProvider);
+  });
+
+  it("fails fast without leaking secrets when explicit provider lacks its required API key", () => {
+    expect(() => resolveCadenceProviderConfig({ CARDANO_PROVIDER: "demeter" })).toThrow(
+      /DEMETER_API_KEY/,
+    );
+    expect(() => resolveCadenceProviderConfig({ CARDANO_PROVIDER: "blockfrost" })).toThrow(
+      /BLOCKFROST_API_KEY/,
+    );
+    expect(() => resolveCadenceProviderConfig({ CARDANO_PROVIDER: "unknown" })).toThrow(
+      /Invalid CARDANO_PROVIDER/,
+    );
   });
 });
 

@@ -23,6 +23,8 @@ const REPO_ROOT = resolve(OFF_CHAIN_DIR, "..");
 const FRONTEND_DIST = resolve(REPO_ROOT, "frontend", "dist");
 const EXPLORER_TX = "https://preprod.cardanoscan.io/transaction/";
 const MAX_BODY_BYTES = 1_048_576;
+const IS_RENDER_PROD = Boolean(process.env.RENDER);
+const LOCAL_ORIGIN_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -108,6 +110,11 @@ const providerConfig = resolveCadenceProviderConfig({
   INDEXER_URL: process.env.USE_LOCAL_DEVNET === "1" ? process.env.INDEXER_URL : "",
   CARDANO_NETWORK: "preprod",
 });
+if (providerConfig.kind === "koios" && providerConfig.fallback) {
+  console.log(
+    "No Cardano provider API key configured; falling back to keyless public Koios Preprod.",
+  );
+}
 const provider = createCadenceProvider(providerConfig);
 const manifest = loadPreprodManifest();
 
@@ -125,14 +132,29 @@ function sanitizeMessage(err: unknown): string {
   return formatChainError(err, SECRET_VALUES);
 }
 
-function sendJson(res: ServerResponse, status: number, payload: unknown): void {
+function corsHeadersFor(req: IncomingMessage): Record<string, string> {
+  if (IS_RENDER_PROD) return {};
+  const origin = req.headers.origin;
+  if (!origin || !LOCAL_ORIGIN_RE.test(origin)) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    Vary: "Origin",
+  };
+}
+
+function sendJson(
+  req: IncomingMessage,
+  res: ServerResponse,
+  status: number,
+  payload: unknown,
+): void {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
     "Cache-Control": "no-store",
+    ...corsHeadersFor(req),
   });
   res.end(body);
 }
@@ -156,18 +178,14 @@ const server = createServer(async (req, res) => {
   const path = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
 
   if (method === "OPTIONS") {
-    res.writeHead(204, {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
-    });
+    res.writeHead(204, corsHeadersFor(req));
     res.end();
     return;
   }
 
   try {
     if (method === "GET" && path === "/api/health") {
-      sendJson(res, 200, {
+      sendJson(req, res, 200, {
         ok: true,
         network: manifest.network,
         provider: providerConfig.kind,
@@ -179,7 +197,7 @@ const server = createServer(async (req, res) => {
 
     if (method === "GET" && path === "/api/state") {
       const state = await getLiveProtocolState(provider, manifest);
-      sendJson(res, 200, state);
+      sendJson(req, res, 200, state);
       return;
     }
 
@@ -190,7 +208,7 @@ const server = createServer(async (req, res) => {
         Array.isArray(body.utxos) ? body.utxos : [],
         Array.isArray(body.collateral) ? body.collateral : [],
       );
-      sendJson(res, 200, info);
+      sendJson(req, res, 200, info);
       return;
     }
 
@@ -207,7 +225,7 @@ const server = createServer(async (req, res) => {
         durationMs: Number(body.durationMs ?? 0),
         revocable: Boolean(body.revocable ?? true),
       });
-      sendJson(res, 200, result);
+      sendJson(req, res, 200, result);
       return;
     }
 
@@ -221,7 +239,7 @@ const server = createServer(async (req, res) => {
         collateral: Array.isArray(body.collateral) ? body.collateral : [],
         streamId: String(body.streamId ?? ""),
       });
-      sendJson(res, 200, result);
+      sendJson(req, res, 200, result);
       return;
     }
 
@@ -238,7 +256,7 @@ const server = createServer(async (req, res) => {
           ? String(body.beneficiaryAddress)
           : undefined,
       });
-      sendJson(res, 200, result);
+      sendJson(req, res, 200, result);
       return;
     }
 
@@ -249,7 +267,7 @@ const server = createServer(async (req, res) => {
         String(body.witnessSet ?? ""),
       );
       const txHash = await provider.submitTx(signedTx);
-      sendJson(res, 200, { txHash, explorerUrl: `${EXPLORER_TX}${txHash}` });
+      sendJson(req, res, 200, { txHash, explorerUrl: `${EXPLORER_TX}${txHash}` });
       return;
     }
 
@@ -257,11 +275,11 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    sendJson(res, 404, { error: `Route not found: ${method} ${path}` });
+    sendJson(req, res, 404, { error: `Route not found: ${method} ${path}` });
   } catch (err) {
     const message = sanitizeMessage(err);
     console.error(`[api] ${method} ${path} failed: ${message}`);
-    sendJson(res, 400, { error: message });
+    sendJson(req, res, 400, { error: message });
   }
 });
 
@@ -270,7 +288,11 @@ const port = Number(process.env.PORT ?? 3002);
 
 server.listen(port, host, () => {
   const label =
-    providerConfig.kind === "demeter" ? providerConfig.redactedUrl : providerConfig.kind;
+    providerConfig.kind === "demeter"
+      ? providerConfig.redactedUrl
+      : providerConfig.kind === "koios" && !providerConfig.apiKey
+        ? "koios public (keyless)"
+        : providerConfig.kind;
   console.log(`CadenceVault API bridge listening on http://${host}:${port} (${label})`);
 });
 

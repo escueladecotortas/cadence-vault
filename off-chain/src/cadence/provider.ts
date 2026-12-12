@@ -42,6 +42,7 @@ export type CadenceProviderConfig =
       networkId: 0 | 1;
       koiosNetwork: "api" | "preview" | "preprod";
       apiKey?: string;
+      fallback?: boolean;
       timeoutMs: number;
     }
   | {
@@ -94,6 +95,7 @@ function parseNetwork(raw: string | undefined): CadenceNetwork {
  *   2. `CARDANO_PROVIDER=demeter` or `DEMETER_API_KEY`
  *   3. `CARDANO_PROVIDER=blockfrost` or `BLOCKFROST_API_KEY`
  *   4. `CARDANO_PROVIDER=koios` (with optional `KOIOS_API_KEY`; empty uses public tier) or `KOIOS_API_KEY`
+ *   5. Zero-config fallback: keyless public Koios for the selected `CARDANO_NETWORK` (default `preprod`)
  */
 export function resolveCadenceProviderConfig(
   env: Record<string, string | undefined> = process.env,
@@ -153,9 +155,21 @@ export function resolveCadenceProviderConfig(
     };
   }
 
+  if (!explicit) {
+    const koiosNetwork = network === "mainnet" ? "api" : network;
+    return {
+      kind: "koios",
+      network,
+      networkId,
+      koiosNetwork,
+      apiKey: undefined,
+      fallback: true,
+      timeoutMs,
+    };
+  }
+
   throw new Error(
-    "No Cardano provider configured. Set INDEXER_URL (local Yaci DevKit), one of " +
-      "BLOCKFROST_API_KEY, KOIOS_API_KEY, DEMETER_API_KEY, or CARDANO_PROVIDER=koios (public tier, no API key required).",
+    `Invalid CARDANO_PROVIDER "${explicit}". Expected one of: demeter, blockfrost, koios.`,
   );
 }
 
