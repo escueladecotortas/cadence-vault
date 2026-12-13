@@ -5,6 +5,7 @@
 Built with **Aiken (Plutus V3)**, **MeshJS v2**, **`input-output-hk/contracts-library`**, **Yaci DevKit**, and **React + Vite (CIP-30 Lace)**.
 
 - **Live Hosted Preprod App:** [https://cadence-vault.onrender.com/](https://cadence-vault.onrender.com/) *(hosted on Render Free tier — first load after inactivity may take ~50s to wake up; `just frontend` is also available for instant local execution with Blockfrost, Koios, or Demeter).*
+- **Video Demo (Cardano Preprod + Adversarial Proofs):** https://youtu.be/Si2J8WzkIqU
 
 ---
 
