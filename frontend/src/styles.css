@@ -672,11 +672,238 @@ button:disabled {
   gap: 10px;
 }
 
+.proof-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.proof-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inline-code {
+  font-size: 0.92em;
+  color: var(--text);
+  background: #0b1222;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.proof-attack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.attack-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.attack-badges {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.badge-rejected {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: var(--danger-soft);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.badge-invariant {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.attack-title {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.attack-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  flex: 1;
+}
+
+.attack-verdict {
+  font-size: 0.76rem;
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.22);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+
+.attack-foot {
+  font-size: 0.72rem;
+  color: var(--muted);
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.proof-metrics-bar {
+  margin-top: 16px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: #0b1222;
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.76rem;
+  color: var(--text);
+}
+
+.proof-metric-item,
+.proof-metric-cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.proof-metric-cmd {
+  color: var(--emerald);
+}
+
+.proof-metric-sep {
+  color: var(--muted);
+}
+
+.evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.evidence-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.evidence-subhead {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.evidence-tx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.evidence-tx-row {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.evidence-tx-label {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.evidence-tx-link {
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.guarantees-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.guarantees-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.guarantees-list strong {
+  color: var(--text);
+}
+
+.guarantee-icon {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.audit-links-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.audit-link-pill {
+  font-size: 0.78rem;
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: #0b1222;
+  border: 1px solid var(--border);
+}
+
+.audit-link-pill:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  text-decoration: none;
+}
+
+.evidence-footnote {
+  margin: 2px 0 0;
+}
+
 @media (max-width: 980px) {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .workspace-grid {
+  .workspace-grid,
+  .proof-attack-grid,
+  .evidence-grid {
     grid-template-columns: 1fr;
   }
   .stream-grid {

@@ -12,6 +12,7 @@ import {
 import { CreateStreamForm } from "./components/CreateStreamForm";
 import { HeaderBar } from "./components/HeaderBar";
 import { ProtocolMetrics } from "./components/ProtocolMetrics";
+import { SecurityProofSection } from "./components/SecurityProofSection";
 import { StreamList } from "./components/StreamList";
 import type { ProtocolState, TxReceipt, WalletSession } from "./types";
 
@@ -184,6 +185,8 @@ export function App() {
         ) : (
           <div className="loading-box">Connecting to Cardano Preprod contracts…</div>
         )}
+
+        <SecurityProofSection />
       </main>
     </div>
   );
